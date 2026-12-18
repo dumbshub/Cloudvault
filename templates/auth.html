@@ -1,0 +1,165 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Create account' if mode == 'signup' else 'Sign in' }} — CloudVault{% endblock %}
+
+{% block content %}
+<section class="auth-section">
+  <div class="auth-card">
+    <div class="auth-toggle" role="tablist" aria-label="Authentication mode">
+      <a href="{{ url_for('login') }}"
+         class="auth-toggle-link {{ 'active' if mode != 'signup' else '' }}"
+         role="tab"
+         aria-selected="{{ 'true' if mode != 'signup' else 'false' }}">Sign In</a>
+      <a href="{{ url_for('signup') }}"
+         class="auth-toggle-link {{ 'active' if mode == 'signup' else '' }}"
+         role="tab"
+         aria-selected="{{ 'true' if mode == 'signup' else 'false' }}">Create Account</a>
+    </div>
+
+    <div class="auth-header">
+      <h1>{{ 'Create your vault' if mode == 'signup' else 'Welcome back' }}</h1>
+      <p>{{ 'Set up a private Linux storage account.' if mode == 'signup' else 'Sign in to access your stored files.' }}</p>
+    </div>
+
+    <form method="post"
+          action="{{ url_for('signup') if mode == 'signup' else url_for('login') }}"
+          class="auth-form"
+          id="auth-form"
+          novalidate>
+      <div class="field-group">
+        <label class="field-label" for="auth-username">
+          <span>Username</span>
+          <span class="field-hint">3–32 characters</span>
+        </label>
+        <div class="field-input-wrap">
+          <input id="auth-username"
+                 class="field-input"
+                 name="username"
+                 type="text"
+                 minlength="3"
+                 maxlength="32"
+                 placeholder="e.g. alex"
+                 required
+                 autocomplete="username">
+        </div>
+        <span class="field-feedback" id="username-feedback" aria-live="polite"></span>
+      </div>
+
+      <div class="field-group">
+        <label class="field-label" for="auth-password">
+          <span>Password</span>
+          <span class="field-hint">{{ 'Min. 8 characters' if mode == 'signup' else '' }}</span>
+        </label>
+        <div class="field-input-wrap">
+          <input id="auth-password"
+                 class="field-input"
+                 name="password"
+                 type="password"
+                 minlength="8"
+                 placeholder="At least 8 characters"
+                 required
+                 autocomplete="{{ 'new-password' if mode == 'signup' else 'current-password' }}"
+                 style="padding-right: 68px;">
+          <button type="button" class="password-toggle" id="toggle-password" aria-label="Show password">Show</button>
+        </div>
+        <span class="field-feedback" id="password-feedback" aria-live="polite"></span>
+      </div>
+
+      <button class="pill-btn pill-dark pill-lg pill-full" type="submit">
+        <span>{{ 'Create account' if mode == 'signup' else 'Sign in' }}</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M5 12h14"/>
+          <path d="m12 5 7 7-7 7"/>
+        </svg>
+      </button>
+    </form>
+
+    <div class="auth-footer-note">
+      {% if mode == 'signup' %}
+        Already have a vault? <a href="{{ url_for('login') }}">Sign in</a>
+      {% else %}
+        New to CloudVault? <a href="{{ url_for('signup') }}">Create an account</a>
+      {% endif %}
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  const form = document.getElementById('auth-form');
+  const usernameInput = document.getElementById('auth-username');
+  const passwordInput = document.getElementById('auth-password');
+  const usernameFeedback = document.getElementById('username-feedback');
+  const passwordFeedback = document.getElementById('password-feedback');
+  const toggleBtn = document.getElementById('toggle-password');
+
+  if (toggleBtn && passwordInput) {
+    toggleBtn.addEventListener('click', () => {
+      const showing = passwordInput.type === 'text';
+      passwordInput.type = showing ? 'password' : 'text';
+      toggleBtn.textContent = showing ? 'Show' : 'Hide';
+      toggleBtn.setAttribute('aria-label', showing ? 'Show password' : 'Hide password');
+    });
+  }
+
+  function validateUsername() {
+    const val = usernameInput.value.trim();
+    if (!val) {
+      usernameInput.classList.add('is-invalid');
+      usernameFeedback.textContent = 'Username is required.';
+      usernameFeedback.classList.add('error');
+      return false;
+    }
+    if (val.length < 3 || val.length > 32) {
+      usernameInput.classList.add('is-invalid');
+      usernameFeedback.textContent = 'Username must be between 3 and 32 characters.';
+      usernameFeedback.classList.add('error');
+      return false;
+    }
+    usernameInput.classList.remove('is-invalid');
+    usernameFeedback.textContent = '';
+    usernameFeedback.classList.remove('error');
+    return true;
+  }
+
+  function validatePassword() {
+    const val = passwordInput.value;
+    if (!val) {
+      passwordInput.classList.add('is-invalid');
+      passwordFeedback.textContent = 'Password is required.';
+      passwordFeedback.classList.add('error');
+      return false;
+    }
+    if (val.length < 8) {
+      passwordInput.classList.add('is-invalid');
+      passwordFeedback.textContent = 'Use at least 8 characters.';
+      passwordFeedback.classList.add('error');
+      return false;
+    }
+    passwordInput.classList.remove('is-invalid');
+    passwordFeedback.textContent = '';
+    passwordFeedback.classList.remove('error');
+    return true;
+  }
+
+  usernameInput.addEventListener('input', () => {
+    if (usernameInput.classList.contains('is-invalid')) validateUsername();
+  });
+
+  passwordInput.addEventListener('input', () => {
+    if (passwordInput.classList.contains('is-invalid')) validatePassword();
+  });
+
+  form.addEventListener('submit', (e) => {
+    const okUser = validateUsername();
+    const okPass = validatePassword();
+    if (!okUser || !okPass) {
+      e.preventDefault();
+      if (!okUser) usernameInput.focus();
+      else passwordInput.focus();
+    }
+  });
+})();
+</script>
+{% endblock %}

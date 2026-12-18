@@ -1,0 +1,1741 @@
+{% extends "base.html" %}
+{% block title %}My Storage — CloudVault{% endblock %}
+{% block body_class %}dashboard-body{% endblock %}
+
+{% macro format_size(bytes_val) -%}
+  {%- if bytes_val < 1024 -%}
+    {{ bytes_val }} B
+  {%- elif bytes_val < 1048576 -%}
+    {{ '%.1f'|format(bytes_val / 1024) }} KB
+  {%- else -%}
+    {{ '%.2f'|format(bytes_val / 1048576) }} MB
+  {%- endif -%}
+{%- endmacro %}
+
+{% macro category_icon(cat) -%}
+  {%- if cat == 'images' -%}
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <rect x="3" y="3" width="18" height="18" rx="2"/>
+      <circle cx="8.5" cy="8.5" r="1.5"/>
+      <polyline points="21 15 16 10 5 21"/>
+    </svg>
+  {%- elif cat == 'documents' -%}
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+      <polyline points="14 2 14 8 20 8"/>
+      <line x1="8" y1="13" x2="16" y2="13"/>
+      <line x1="8" y1="17" x2="13" y2="17"/>
+    </svg>
+  {%- else -%}
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M21 8v13H3V8"/>
+      <path d="M1 3h22v5H1z"/>
+      <path d="M10 12h4"/>
+    </svg>
+  {%- endif -%}
+{%- endmacro %}
+
+{% block shell %}
+{% set doc_exts = ['pdf', 'doc', 'docx', 'txt', 'md', 'csv', 'xls', 'xlsx', 'ppt', 'pptx', 'rtf', 'odt', 'json', 'xml', 'yaml', 'yml', 'log', 'py', 'js', 'ts', 'html', 'css', 'sh', 'sql'] %}
+{% set img_exts = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'bmp', 'ico', 'tiff', 'tif', 'heic', 'avif'] %}
+
+{% set ns = namespace(doc_count=0, doc_bytes=0, img_count=0, img_bytes=0, media_count=0, media_bytes=0) %}
+{% for file in files %}
+  {% set ext = file.original_name.rsplit('.', 1)[-1].lower() if '.' in file.original_name else '' %}
+  {% if ext in doc_exts %}
+    {% set ns.doc_count = ns.doc_count + 1 %}
+    {% set ns.doc_bytes = ns.doc_bytes + file.size %}
+  {% elif ext in img_exts %}
+    {% set ns.img_count = ns.img_count + 1 %}
+    {% set ns.img_bytes = ns.img_bytes + file.size %}
+  {% else %}
+    {% set ns.media_count = ns.media_count + 1 %}
+    {% set ns.media_bytes = ns.media_bytes + file.size %}
+  {% endif %}
+{% endfor %}
+
+{% set used_mb = total / 1048576 %}
+{% set raw_pct = (used_mb / max_mb) * 100 if max_mb > 0 else 0 %}
+{% set clamped_pct = [raw_pct, 100] | min %}
+{% set visual_pct = [clamped_pct, 1.5] | max if total > 0 else 0 %}
+{% set ring_circumference = 289.03 %}
+{% set ring_offset = ring_circumference * (1 - (visual_pct / 100)) %}
+
+<div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+
+<div class="app-shell">
+  <!-- Left Obsidian Sidebar -->
+  <aside class="sidebar brand-dark-shell" id="dashboard-sidebar" aria-label="Vault navigation">
+    <div class="sidebar-top">
+      <div class="sidebar-brand-row">
+        <a class="brand" href="{{ url_for('dashboard') }}">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="square">
+              <path d="M4 18L11 6"/>
+              <path d="M10.5 18L17.5 6"/>
+              <path d="M17 18L20 12.8"/>
+            </svg>
+          </span>
+          <span class="brand-text">CloudVault</span>
+        </a>
+        <button type="button" class="sidebar-close" id="sidebar-close" aria-label="Close navigation">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+            <path d="M18 6 6 18M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+
+      <nav class="sidebar-nav">
+        {% if active_vault %}
+        <a class="sidebar-link" href="{{ url_for('dashboard') }}">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+          </svg>
+          <span>My Files</span>
+        </a>
+        {% else %}
+        <button type="button" class="sidebar-link {{ 'active' if active_view != 'requests' else '' }}" data-nav="all">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+          </svg>
+          <span>My Files</span>
+          <span class="sidebar-count tabular">{{ files|length }}</span>
+        </button>
+        {% endif %}
+
+        <button type="button" class="sidebar-link" data-nav="recent">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"/>
+            <polyline points="12 6 12 12 16 14"/>
+          </svg>
+          <span>Recent</span>
+        </button>
+
+        {% if active_vault_role in ('owner', 'editor') %}
+        <button type="button" class="sidebar-link" id="sidebar-upload-btn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="17 8 12 3 7 8"/>
+            <line x1="12" y1="3" x2="12" y2="15"/>
+          </svg>
+          <span>Upload</span>
+        </button>
+        {% endif %}
+
+        <button type="button" class="sidebar-link {{ 'active' if active_view == 'requests' else '' }}" id="sidebar-requests-btn" data-nav="requests">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
+            <circle cx="9" cy="7" r="4"/>
+            <line x1="19" y1="8" x2="19" y2="14"/>
+            <line x1="22" y1="11" x2="16" y2="11"/>
+          </svg>
+          <span>Requests</span>
+          <span class="request-count-badge tabular {{ 'is-zero' if pending_invites_count == 0 else '' }}" id="sidebar-requests-badge">{{ pending_invites_count }}</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-section">
+        <div class="sidebar-section-head">
+          <span>Shared Vaults</span>
+          <button type="button" class="sidebar-add-btn" id="new-vault-btn" title="Create shared vault" aria-label="Create shared vault">+</button>
+        </div>
+        <nav class="sidebar-nav" aria-label="Shared vaults">
+          {% for v in owned_vaults %}
+          <a class="sidebar-link {{ 'active' if active_vault and active_vault.id == v.id and active_view != 'requests' else '' }}"
+             href="{{ url_for('dashboard', vault=v.id) }}">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+              <circle cx="9" cy="7" r="4"/>
+              <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
+              <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+            </svg>
+            <span class="sidebar-vault-name">{{ v.name }}</span>
+            <span class="sidebar-role-tag">Owner</span>
+          </a>
+          {% endfor %}
+
+          {% for v in shared_vaults %}
+          <a class="sidebar-link {{ 'active' if active_vault and active_vault.id == v.id and active_view != 'requests' else '' }}"
+             href="{{ url_for('dashboard', vault=v.id) }}">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+              <circle cx="9" cy="7" r="4"/>
+              <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
+              <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+            </svg>
+            <span class="sidebar-vault-name">{{ v.name }}</span>
+            <span class="sidebar-role-tag">{{ v.role }}</span>
+          </a>
+          {% endfor %}
+
+          {% if not owned_vaults and not shared_vaults %}
+          <div class="sidebar-empty-hint">No shared vaults yet</div>
+          {% endif %}
+        </nav>
+      </div>
+    </div>
+
+    <div class="sidebar-bottom">
+      <div class="account-card">
+        <div class="account-avatar" aria-hidden="true">{{ current_username[:1] if current_username else 'U' }}</div>
+        <div class="account-meta">
+          <span class="account-name">{{ current_username }}</span>
+          <span class="account-role">Personal Vault</span>
+        </div>
+      </div>
+      <a class="signout-btn" href="{{ url_for('logout') }}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+          <polyline points="16 17 21 12 16 7"/>
+          <line x1="21" y1="12" x2="9" y2="12"/>
+        </svg>
+        <span>Sign Out</span>
+      </a>
+    </div>
+  </aside>
+
+  <!-- Main Workspace -->
+  <main class="workspace">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+      <div class="flash-wrap" style="padding-top: 0;" role="status" aria-live="polite">
+        {% for category, message in messages %}
+        <div class="flash {{ category }}">
+          <span class="flash-dot" aria-hidden="true"></span>
+          <span>{{ message }}</span>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+    {% endwith %}
+
+    <!-- Top Header -->
+    <header class="dash-header">
+      <div class="dash-title-group">
+        <button type="button" class="mobile-menu-btn" id="mobile-menu-btn" aria-label="Open navigation">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+            <line x1="3" y1="6" x2="21" y2="6"/>
+            <line x1="3" y1="12" x2="21" y2="12"/>
+            <line x1="3" y1="18" x2="21" y2="18"/>
+          </svg>
+        </button>
+        <h1 class="dash-title" id="dash-page-title">
+          {%- if active_view == 'requests' -%}
+            Invite Requests
+          {%- elif active_vault -%}
+            {{ active_vault.name }}
+          {%- else -%}
+            My Storage
+          {%- endif -%}
+        </h1>
+        {% if active_vault and active_view != 'requests' %}
+        <span class="vault-role-pill">{{ active_vault_role }}</span>
+        {% endif %}
+      </div>
+
+      <div class="dash-header-actions">
+        <div class="search-pill">
+          <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"/>
+            <path d="m21 21-4.3-4.3"/>
+          </svg>
+          <input id="file-search" class="search-input" type="search" placeholder="Search files by name or type..." aria-label="Search files">
+          <button type="button" class="search-clear" id="search-clear" aria-label="Clear search">&times;</button>
+        </div>
+
+        <button type="button" class="pill-btn pill-white top-request-pill" id="header-requests-btn">
+          <span>Requests</span>
+          <span class="request-count-badge tabular {{ 'is-zero' if pending_invites_count == 0 else '' }}" id="header-requests-badge">{{ pending_invites_count }}</span>
+        </button>
+
+        {% if active_vault and active_vault_role == 'owner' %}
+        <button type="button" class="pill-btn pill-solar" id="open-share-modal-btn">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
+            <circle cx="9" cy="7" r="4"/>
+            <line x1="19" y1="8" x2="19" y2="14"/>
+            <line x1="22" y1="11" x2="16" y2="11"/>
+          </svg>
+          <span>Share</span>
+        </button>
+        {% endif %}
+
+        {% if active_vault_role in ('owner', 'editor') %}
+        <button type="button" class="pill-btn pill-dark" id="header-upload-btn">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true">
+            <line x1="12" y1="5" x2="12" y2="19"/>
+            <line x1="5" y1="12" x2="19" y2="12"/>
+          </svg>
+          <span>Upload</span>
+        </button>
+        {% endif %}
+      </div>
+    </header>
+
+    <!-- Requests View -->
+    <section class="requests-panel {{ 'active' if active_view == 'requests' else '' }}" id="requests-view" aria-label="Incoming vault invite requests">
+      <div class="files-card">
+        <div class="files-toolbar">
+          <div class="files-toolbar-left">
+            <h2 class="files-heading">Incoming Vault Requests</h2>
+            <span class="files-count-pill tabular" id="requests-view-count">{{ pending_invites_count }} pending</span>
+          </div>
+          {% if active_vault %}
+          <a class="pill-btn pill-ghost" href="{{ url_for('dashboard', vault=active_vault.id) }}">Back to {{ active_vault.name }}</a>
+          {% else %}
+          <button type="button" class="pill-btn pill-ghost" id="requests-back-btn">Back to files</button>
+          {% endif %}
+        </div>
+
+        <div style="padding: 20px 24px;">
+          <div class="requests-list" id="requests-list">
+            {% for inv in incoming_invites %}
+            <article class="request-card" data-invite-id="{{ inv.id }}">
+              <div class="request-sender">
+                <div class="request-avatar" aria-hidden="true">{{ inv.sender_username[:1] }}</div>
+                <div class="request-copy">
+                  <div class="request-headline">
+                    <strong>@{{ inv.sender_username }}</strong> invited you to join <strong>{{ inv.vault_name }}</strong>
+                  </div>
+                  <div class="request-meta">
+                    <span class="role-chip">{{ inv.role }}</span>
+                    <span class="tabular">{{ inv.created_at }}</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="request-actions">
+                <form method="post" action="{{ url_for('decline_invite', invite_id=inv.id) }}" class="invite-decline-form" data-invite-id="{{ inv.id }}">
+                  <button type="submit" class="pill-btn pill-ghost">Decline</button>
+                </form>
+                <form method="post" action="{{ url_for('accept_invite', invite_id=inv.id) }}" class="invite-accept-form" data-invite-id="{{ inv.id }}">
+                  <button type="submit" class="pill-btn pill-dark">Accept</button>
+                </form>
+              </div>
+            </article>
+            {% endfor %}
+          </div>
+
+          <div class="empty-vault" id="requests-empty-state" style="{{ 'display: none;' if incoming_invites else '' }}">
+            <div class="empty-badge" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
+                <circle cx="9" cy="7" r="4"/>
+              </svg>
+            </div>
+            <h3>No pending requests</h3>
+            <p>When someone invites your username to collaborate on a shared vault, the request will appear here.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="workspace-files-section {{ 'hidden' if active_view == 'requests' else '' }}" id="files-workspace" style="display: grid; gap: 24px;">
+
+    <!-- Storage Overview Bento Row -->
+    <section class="bento-grid" aria-label="Storage overview">
+      <div class="storage-bento-card">
+        <div>
+          <div class="bento-eyebrow">Storage Used</div>
+          <div class="bento-used tabular">{{ '%.2f'|format(used_mb) }} <small>MB</small></div>
+          <div class="bento-quota tabular">of {{ max_mb }} MB upload quota</div>
+          <span class="bento-meta-pill tabular">
+            <span class="bento-meta-dot" aria-hidden="true"></span>
+            {{ files|length }} {{ 'file' if files|length == 1 else 'files' }} stored
+          </span>
+        </div>
+
+        <div class="ring-wrap" aria-label="Storage usage {{ '%.1f'|format(clamped_pct) }} percent">
+          <svg class="ring-svg" viewBox="0 0 120 120">
+            <circle class="ring-track" cx="60" cy="60" r="46"></circle>
+            <circle class="ring-fill"
+                    cx="60"
+                    cy="60"
+                    r="46"
+                    stroke-dasharray="{{ ring_circumference }}"
+                    stroke-dashoffset="{{ '%.2f'|format(ring_offset) }}"></circle>
+            <circle class="ring-segments" cx="60" cy="60" r="46"></circle>
+          </svg>
+          <div class="ring-center">
+            <span class="ring-pct tabular">
+              {%- if total > 0 and clamped_pct < 0.1 -%}
+                &lt;0.1%
+              {%- else -%}
+                {{ '%.1f'|format(clamped_pct) }}%
+              {%- endif -%}
+            </span>
+            <span class="ring-caption">Used</span>
+          </div>
+        </div>
+      </div>
+
+      <button type="button" class="category-card is-solar" data-category-filter="documents">
+        <div class="category-top">
+          <span class="category-icon">{{ category_icon('documents') }}</span>
+          <span class="category-size tabular">{{ format_size(ns.doc_bytes) }}</span>
+        </div>
+        <div>
+          <div class="category-count tabular">{{ ns.doc_count }}</div>
+          <div class="category-name">Documents</div>
+        </div>
+      </button>
+
+      <button type="button" class="category-card" data-category-filter="images">
+        <div class="category-top">
+          <span class="category-icon">{{ category_icon('images') }}</span>
+          <span class="category-size tabular">{{ format_size(ns.img_bytes) }}</span>
+        </div>
+        <div>
+          <div class="category-count tabular">{{ ns.img_count }}</div>
+          <div class="category-name">Images</div>
+        </div>
+      </button>
+
+      <button type="button" class="category-card" data-category-filter="media">
+        <div class="category-top">
+          <span class="category-icon">{{ category_icon('media') }}</span>
+          <span class="category-size tabular">{{ format_size(ns.media_bytes) }}</span>
+        </div>
+        <div>
+          <div class="category-count tabular">{{ ns.media_count }}</div>
+          <div class="category-name">Media &amp; Archives</div>
+        </div>
+      </button>
+    </section>
+
+    {% if active_vault_role in ('owner', 'editor') %}
+    <!-- Compact Drag-and-Drop Upload Zone -->
+    <section class="upload-zone" id="upload-dropzone" aria-label="Upload file dropzone">
+      <div class="upload-zone-info">
+        <span class="upload-zone-badge" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="17 8 12 3 7 8"/>
+            <line x1="12" y1="3" x2="12" y2="15"/>
+          </svg>
+        </span>
+        <div>
+          <div class="upload-zone-title">Drag &amp; drop a file anywhere here to upload</div>
+          <div class="upload-zone-sub tabular">Stored in {{ active_vault.name if active_vault else 'your Linux vault directory' }} &middot; Up to {{ max_mb }} MB per file</div>
+        </div>
+      </div>
+
+      <form id="upload-form" action="{{ url_for('upload_to_vault', vault_id=active_vault.id) if active_vault else url_for('upload') }}" method="post" enctype="multipart/form-data">
+        <input id="file-input" type="file" name="file" hidden>
+        <button type="button" class="pill-btn pill-solar" id="browse-file-btn">Choose file</button>
+      </form>
+    </section>
+    {% else %}
+    <div class="viewer-banner">
+      <span><strong>View-only access</strong> &mdash; You can preview and download files in this vault owned by <strong>@{{ active_vault.owner_username }}</strong>.</span>
+      <span class="role-chip">Viewer</span>
+    </div>
+    {% endif %}
+
+    <!-- Upload Progress Bar -->
+    <div class="upload-progress-wrap" id="upload-progress-wrap" role="status" aria-live="polite">
+      <div class="upload-progress-head">
+        <span id="upload-progress-label">Uploading file...</span>
+        <span class="tabular" id="upload-progress-pct">0%</span>
+      </div>
+      <div class="upload-track">
+        <div class="upload-bar" id="upload-bar"></div>
+      </div>
+    </div>
+
+    <!-- Files Card (Table + Grid View) -->
+    <section class="files-card" aria-label="Your files">
+      <div class="files-toolbar">
+        <div class="files-toolbar-left">
+          <h2 class="files-heading" id="files-heading">All Files</h2>
+          <span class="files-count-pill tabular" id="visible-count-pill">{{ files|length }} {{ 'file' if files|length == 1 else 'files' }}</span>
+          <button type="button" class="active-filter-chip" id="active-filter-chip">
+            <span id="active-filter-label"></span>
+            <span aria-hidden="true">&times;</span>
+          </button>
+        </div>
+
+        {% if files %}
+        <div class="view-switcher" role="group" aria-label="View mode">
+          <button type="button" class="view-btn active" id="table-view-btn" aria-pressed="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="8" y1="6" x2="21" y2="6"/>
+              <line x1="8" y1="12" x2="21" y2="12"/>
+              <line x1="8" y1="18" x2="21" y2="18"/>
+              <line x1="3" y1="6" x2="3.01" y2="6"/>
+              <line x1="3" y1="12" x2="3.01" y2="12"/>
+              <line x1="3" y1="18" x2="3.01" y2="18"/>
+            </svg>
+            <span>Table</span>
+          </button>
+          <button type="button" class="view-btn" id="grid-view-btn" aria-pressed="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="3" width="7" height="7" rx="1"/>
+              <rect x="14" y="3" width="7" height="7" rx="1"/>
+              <rect x="14" y="14" width="7" height="7" rx="1"/>
+              <rect x="3" y="14" width="7" height="7" rx="1"/>
+            </svg>
+            <span>Grid</span>
+          </button>
+        </div>
+        {% endif %}
+      </div>
+
+      {% if files %}
+      <!-- Table View -->
+      <div class="file-table-wrap" id="file-table-wrap">
+        <table class="file-table">
+          <thead>
+            <tr>
+              <th>File Name</th>
+              <th>Type</th>
+              <th>Size</th>
+              <th>Upload Date</th>
+              <th style="text-align: right;">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="file-table-body">
+            {% for file in files %}
+              {% set ext = file.original_name.rsplit('.', 1)[-1].lower() if '.' in file.original_name else '' %}
+              {% set ext_label = ext[:5].upper() if ext else 'FILE' %}
+              {% if ext in doc_exts %}
+                {% set cat = 'documents' %}
+              {% elif ext in img_exts %}
+                {% set cat = 'images' %}
+              {% else %}
+                {% set cat = 'media' %}
+              {% endif %}
+              <tr class="file-item"
+                  data-name="{{ file.original_name|lower }}"
+                  data-ext="{{ ext_label|lower }}"
+                  data-category="{{ cat }}"
+                  data-index="{{ loop.index0 }}">
+                <td>
+                  <div class="file-cell-name">
+                    <span class="file-badge {{ 'is-solar' if cat == 'documents' else '' }}">
+                      {{ category_icon(cat) }}
+                    </span>
+                    <span class="file-title">{{ file.original_name }}</span>
+                  </div>
+                </td>
+                <td><span class="type-tag">{{ ext_label }}</span></td>
+                <td class="file-meta-cell tabular">{{ format_size(file.size) }}</td>
+                <td class="file-meta-cell tabular">{{ file.uploaded_at }}</td>
+                <td>
+                  <div class="row-actions">
+                    <button type="button"
+                            class="icon-btn preview-btn"
+                            data-preview-url="{{ url_for('preview', file_id=file.id) }}"
+                            data-download-url="{{ url_for('download', file_id=file.id) }}"
+                            data-filename="{{ file.original_name }}"
+                            data-ext="{{ ext_label }}"
+                            data-raw-ext="{{ ext }}"
+                            data-size="{{ format_size(file.size) }}"
+                            title="Preview {{ file.original_name }}"
+                            aria-label="Preview {{ file.original_name }}">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                        <circle cx="12" cy="12" r="3"/>
+                      </svg>
+                    </button>
+                    <a class="icon-btn"
+                       href="{{ url_for('download', file_id=file.id) }}"
+                       title="Download {{ file.original_name }}"
+                       aria-label="Download {{ file.original_name }}">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                        <polyline points="7 10 12 15 17 10"/>
+                        <line x1="12" y1="15" x2="12" y2="3"/>
+                      </svg>
+                    </a>
+                    {% if active_vault_role in ('owner', 'editor') %}
+                    <form method="post"
+                          action="{{ url_for('delete', file_id=file.id) }}"
+                          class="delete-file-form"
+                          data-filename="{{ file.original_name }}">
+                      <button type="submit"
+                              class="icon-btn delete-btn"
+                              title="Delete {{ file.original_name }}"
+                              aria-label="Delete {{ file.original_name }}">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <polyline points="3 6 5 6 21 6"/>
+                          <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+                        </svg>
+                      </button>
+                    </form>
+                    {% endif %}
+                  </div>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Tile Grid View -->
+      <div class="file-grid-view" id="file-grid-view">
+        {% for file in files %}
+          {% set ext = file.original_name.rsplit('.', 1)[-1].lower() if '.' in file.original_name else '' %}
+          {% set ext_label = ext[:5].upper() if ext else 'FILE' %}
+          {% if ext in doc_exts %}
+            {% set cat = 'documents' %}
+          {% elif ext in img_exts %}
+            {% set cat = 'images' %}
+          {% else %}
+            {% set cat = 'media' %}
+          {% endif %}
+          <article class="file-tile file-item"
+                   data-name="{{ file.original_name|lower }}"
+                   data-ext="{{ ext_label|lower }}"
+                   data-category="{{ cat }}"
+                   data-index="{{ loop.index0 }}">
+            <div class="file-tile-top">
+              <span class="file-badge {{ 'is-solar' if cat == 'documents' else '' }}">
+                {{ category_icon(cat) }}
+              </span>
+              <span class="type-tag">{{ ext_label }}</span>
+            </div>
+
+            <div>
+              <div class="file-tile-name" title="{{ file.original_name }}">{{ file.original_name }}</div>
+              <div class="file-tile-meta tabular">{{ format_size(file.size) }}</div>
+            </div>
+
+            <div class="file-tile-footer">
+              <span class="file-tile-date tabular">{{ file.uploaded_at[:10] }}</span>
+              <div class="row-actions">
+                <button type="button"
+                        class="icon-btn preview-btn"
+                        data-preview-url="{{ url_for('preview', file_id=file.id) }}"
+                        data-download-url="{{ url_for('download', file_id=file.id) }}"
+                        data-filename="{{ file.original_name }}"
+                        data-ext="{{ ext_label }}"
+                        data-raw-ext="{{ ext }}"
+                        data-size="{{ format_size(file.size) }}"
+                        title="Preview {{ file.original_name }}"
+                        aria-label="Preview {{ file.original_name }}">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                    <circle cx="12" cy="12" r="3"/>
+                  </svg>
+                </button>
+                <a class="icon-btn"
+                   href="{{ url_for('download', file_id=file.id) }}"
+                   title="Download {{ file.original_name }}"
+                   aria-label="Download {{ file.original_name }}">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                    <polyline points="7 10 12 15 17 10"/>
+                    <line x1="12" y1="15" x2="12" y2="3"/>
+                  </svg>
+                </a>
+                {% if active_vault_role in ('owner', 'editor') %}
+                <form method="post"
+                      action="{{ url_for('delete', file_id=file.id) }}"
+                      class="delete-file-form"
+                      data-filename="{{ file.original_name }}">
+                  <button type="submit"
+                          class="icon-btn delete-btn"
+                          title="Delete {{ file.original_name }}"
+                          aria-label="Delete {{ file.original_name }}">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polyline points="3 6 5 6 21 6"/>
+                      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+                    </svg>
+                  </button>
+                </form>
+                {% endif %}
+              </div>
+            </div>
+          </article>
+        {% endfor %}
+      </div>
+
+      <!-- Empty Filter State -->
+      <div class="empty-filter" id="empty-filter">
+        <div class="empty-badge" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="8"/>
+            <path d="m21 21-4.3-4.3"/>
+          </svg>
+        </div>
+        <h3>No matching files</h3>
+        <p>Nothing in your vault matches the current search or category filter.</p>
+        <button type="button" class="pill-btn pill-dark" id="reset-filters-btn">Clear filters</button>
+      </div>
+      {% else %}
+      <!-- Empty Vault State -->
+      <div class="empty-vault">
+        <div class="empty-badge" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="17 8 12 3 7 8"/>
+            <line x1="12" y1="3" x2="12" y2="15"/>
+          </svg>
+        </div>
+        <h3>Your vault is empty</h3>
+        <p>{{ 'Drag and drop a file anywhere on this dashboard or pick one from your device to store it on the server.' if active_vault_role in ('owner', 'editor') else 'No files have been uploaded to this shared vault yet.' }}</p>
+        {% if active_vault_role in ('owner', 'editor') %}
+        <button type="button" class="pill-btn pill-dark pill-lg" id="empty-upload-btn">
+          <span>Upload your first file</span>
+        </button>
+        {% endif %}
+      </div>
+      {% endif %}
+    </section>
+    </div>
+  </main>
+</div>
+
+<!-- Fullscreen Drag Overlay -->
+<div class="drag-overlay" id="drag-overlay" aria-hidden="true">
+  <div class="drag-overlay-box">
+    <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+      <polyline points="17 8 12 3 7 8"/>
+      <line x1="12" y1="3" x2="12" y2="15"/>
+    </svg>
+    <h3>Drop to upload</h3>
+    <p>Release your file to save it directly into your CloudVault storage.</p>
+  </div>
+</div>
+
+<!-- Upload Modal -->
+<div class="modal-backdrop" id="upload-modal" role="dialog" aria-modal="true" aria-labelledby="upload-modal-title">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h3 id="upload-modal-title">Upload to CloudVault</h3>
+      <button type="button" class="modal-close" id="upload-modal-close" aria-label="Close upload dialog">&times;</button>
+    </div>
+    <div class="modal-drop-area" id="modal-drop-area" tabindex="0">
+      <div class="empty-badge" style="margin-bottom: 14px;" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="17 8 12 3 7 8"/>
+          <line x1="12" y1="3" x2="12" y2="15"/>
+        </svg>
+      </div>
+      <div style="font-weight: 700; margin-bottom: 4px;">Drop a file here or click to browse</div>
+      <div class="tabular" style="font-size: 13px; color: var(--muted);">Maximum file size: {{ max_mb }} MB</div>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="pill-btn pill-ghost" id="upload-modal-cancel">Cancel</button>
+      <button type="button" class="pill-btn pill-dark" id="upload-modal-browse">Select file</button>
+    </div>
+  </div>
+</div>
+
+<!-- File Preview Modal -->
+<div class="modal-backdrop" id="preview-modal" role="dialog" aria-modal="true" aria-labelledby="preview-modal-title">
+  <div class="preview-modal-card">
+    <div class="preview-modal-head">
+      <div class="preview-title-meta">
+        <span class="type-tag" id="preview-ext-badge">FILE</span>
+        <div class="preview-title-text">
+          <h3 id="preview-modal-title">File preview</h3>
+          <div class="preview-meta-row">
+            <span class="tabular" id="preview-file-size"></span>
+          </div>
+        </div>
+      </div>
+      <div class="preview-head-actions">
+        <a class="pill-btn pill-dark" id="preview-download-btn" href="#">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="7 10 12 15 17 10"/>
+            <line x1="12" y1="15" x2="12" y2="3"/>
+          </svg>
+          <span>Download</span>
+        </a>
+        <button type="button" class="modal-close" id="preview-modal-close" aria-label="Close preview">&times;</button>
+      </div>
+    </div>
+    <div class="preview-modal-body" id="preview-modal-body"></div>
+  </div>
+</div>
+
+<!-- Create Shared Vault Modal -->
+<div class="modal-backdrop" id="create-vault-modal" role="dialog" aria-modal="true" aria-labelledby="create-vault-title">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h3 id="create-vault-title">New Shared Vault</h3>
+      <button type="button" class="modal-close" id="create-vault-close" aria-label="Close create vault dialog">&times;</button>
+    </div>
+    <form method="post" action="{{ url_for('create_vault') }}" class="auth-form" style="margin-top: 0;">
+      <div class="field-group">
+        <label class="field-label" for="new-vault-name">
+          <span>Vault Name</span>
+          <span class="field-hint">2–50 characters</span>
+        </label>
+        <input id="new-vault-name" class="field-input" name="name" type="text" minlength="2" maxlength="50" placeholder="e.g. Design Assets" required>
+      </div>
+      <div class="modal-actions" style="margin-top: 6px;">
+        <button type="button" class="pill-btn pill-ghost" id="create-vault-cancel">Cancel</button>
+        <button type="submit" class="pill-btn pill-dark">Create vault</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+{% if active_vault and active_vault_role == 'owner' %}
+<!-- Share Vault Modal -->
+<div class="modal-backdrop" id="share-modal" role="dialog" aria-modal="true" aria-labelledby="share-modal-title">
+  <div class="modal-card share-modal-card">
+    <div class="modal-head">
+      <div>
+        <h3 id="share-modal-title">Share "{{ active_vault.name }}"</h3>
+        <div style="font-size: 12px; color: var(--muted); margin-top: 2px;">Invite CloudVault users by username</div>
+      </div>
+      <button type="button" class="modal-close" id="share-modal-close" aria-label="Close share dialog">&times;</button>
+    </div>
+
+    <div class="inline-alert" id="share-modal-alert" role="alert"></div>
+
+    <form id="share-invite-form" method="post" action="{{ url_for('send_vault_invite', vault_id=active_vault.id) }}">
+      <div class="invite-form-grid">
+        <input id="invite-username-input"
+               class="field-input"
+               name="username"
+               type="text"
+               placeholder="Enter username to invite"
+               autocomplete="off"
+               required>
+        <select id="invite-role-select" class="field-select" name="role" aria-label="Invite role">
+          <option value="editor">Editor</option>
+          <option value="viewer">Viewer</option>
+        </select>
+      </div>
+      <button type="submit" class="pill-btn pill-dark pill-full" id="send-invite-btn">Send Request</button>
+    </form>
+
+    <div class="sent-requests-section">
+      <div class="sent-requests-title">Sent Requests</div>
+      <div class="sent-requests-list" id="sent-requests-list">
+        {% for req in sent_invites %}
+        <div class="sent-request-row">
+          <div class="sent-request-user">
+            <span>@{{ req.recipient_username }}</span>
+            <span class="role-chip">{{ req.role }}</span>
+          </div>
+          <span class="status-pill {{ req.status }}">{{ req.status }}</span>
+        </div>
+        {% else %}
+        <div class="sent-request-row" id="sent-requests-empty" style="color: var(--muted); justify-content: center;">
+          No invite requests sent yet.
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<!-- Delete Confirmation Modal -->
+<div class="modal-backdrop" id="delete-modal" role="dialog" aria-modal="true" aria-labelledby="delete-modal-title">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h3 id="delete-modal-title">Delete file?</h3>
+      <button type="button" class="modal-close" id="delete-modal-close" aria-label="Close delete dialog">&times;</button>
+    </div>
+    <p style="color: var(--muted); font-size: 14px; margin-bottom: 0;">
+      This permanently removes <strong id="delete-filename" style="color: var(--obsidian); word-break: break-word;"></strong> from your vault and Linux storage.
+    </p>
+    <div class="modal-actions">
+      <button type="button" class="pill-btn pill-ghost" id="delete-modal-cancel">Keep file</button>
+      <button type="button" class="pill-btn pill-danger" id="delete-modal-confirm">Delete file</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast-stack" id="toast-stack" aria-live="polite"></div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  const MAX_MB = {{ max_mb }};
+  const MAX_BYTES = MAX_MB * 1024 * 1024;
+  const UPLOAD_URL = "{{ url_for('upload_to_vault', vault_id=active_vault.id) if active_vault else url_for('upload') }}";
+  const DASHBOARD_URL = "{{ url_for('dashboard', vault=active_vault.id) if active_vault else url_for('dashboard') }}";
+  const CAN_WRITE = {{ 'true' if active_vault_role in ('owner', 'editor') else 'false' }};
+  const ACTIVE_VAULT_NAME = {{ (active_vault.name if active_vault else 'My Storage')|tojson }};
+  let pendingRequestsCount = {{ pending_invites_count }};
+
+  // Toast helper
+  const toastStack = document.getElementById('toast-stack');
+  function showToast(message, type = 'success') {
+    if (!toastStack || !message) return;
+    const toast = document.createElement('div');
+    toast.className = `toast ${type === 'error' ? 'error' : 'success'}`;
+    toast.innerHTML = `<span class="toast-dot" aria-hidden="true"></span><span></span>`;
+    toast.querySelector('span:last-child').textContent = message;
+    toastStack.appendChild(toast);
+    setTimeout(() => {
+      toast.remove();
+    }, 4200);
+  }
+
+  // Restore post-upload toast stored before reload
+  try {
+    const savedToast = sessionStorage.getItem('cv_toast');
+    if (savedToast) {
+      sessionStorage.removeItem('cv_toast');
+      const parsed = JSON.parse(savedToast);
+      showToast(parsed.message, parsed.type);
+    }
+  } catch (_) {}
+
+  // Mobile sidebar drawer
+  const sidebar = document.getElementById('dashboard-sidebar');
+  const sidebarBackdrop = document.getElementById('sidebar-backdrop');
+  const mobileMenuBtn = document.getElementById('mobile-menu-btn');
+  const sidebarClose = document.getElementById('sidebar-close');
+
+  function toggleSidebar(open) {
+    if (!sidebar || !sidebarBackdrop) return;
+    sidebar.classList.toggle('open', open);
+    sidebarBackdrop.classList.toggle('open', open);
+  }
+
+  if (mobileMenuBtn) mobileMenuBtn.addEventListener('click', () => toggleSidebar(true));
+  if (sidebarClose) sidebarClose.addEventListener('click', () => toggleSidebar(false));
+  if (sidebarBackdrop) sidebarBackdrop.addEventListener('click', () => toggleSidebar(false));
+
+  // Filtering & View State
+  let activeNav = 'all'; // 'all' | 'recent'
+  let activeCategory = ''; // '' | 'documents' | 'images' | 'media'
+  let searchQuery = '';
+
+  const searchInput = document.getElementById('file-search');
+  const searchClear = document.getElementById('search-clear');
+  const navButtons = document.querySelectorAll('.sidebar-link[data-nav]');
+  const categoryCards = document.querySelectorAll('.category-card[data-category-filter]');
+  const filesHeading = document.getElementById('files-heading');
+  const visibleCountPill = document.getElementById('visible-count-pill');
+  const activeFilterChip = document.getElementById('active-filter-chip');
+  const activeFilterLabel = document.getElementById('active-filter-label');
+  const emptyFilter = document.getElementById('empty-filter');
+  const resetFiltersBtn = document.getElementById('reset-filters-btn');
+  const tableWrap = document.getElementById('file-table-wrap');
+  const gridView = document.getElementById('file-grid-view');
+  const tableViewBtn = document.getElementById('table-view-btn');
+  const gridViewBtn = document.getElementById('grid-view-btn');
+
+  const categoryNames = {
+    documents: 'Documents',
+    images: 'Images',
+    media: 'Media & Archives'
+  };
+
+  function applyFilters() {
+    const tableRows = document.querySelectorAll('#file-table-body .file-item');
+    const gridTiles = document.querySelectorAll('#file-grid-view .file-item');
+    const totalCount = tableRows.length;
+    let visibleCount = 0;
+
+    function matches(el) {
+      const name = el.dataset.name || '';
+      const ext = el.dataset.ext || '';
+      const cat = el.dataset.category || '';
+      const idx = parseInt(el.dataset.index || '0', 10);
+
+      if (activeNav === 'recent' && idx >= 10) return false;
+      if (activeCategory && cat !== activeCategory) return false;
+      if (searchQuery && !name.includes(searchQuery) && !ext.includes(searchQuery)) return false;
+      return true;
+    }
+
+    tableRows.forEach((row) => {
+      const show = matches(row);
+      row.style.display = show ? '' : 'none';
+      if (show) visibleCount += 1;
+    });
+
+    gridTiles.forEach((tile) => {
+      tile.style.display = matches(tile) ? '' : 'none';
+    });
+
+    if (filesHeading) {
+      if (activeCategory) {
+        filesHeading.textContent = categoryNames[activeCategory] || 'Filtered Files';
+      } else if (activeNav === 'recent') {
+        filesHeading.textContent = 'Recent Files';
+      } else {
+        filesHeading.textContent = 'All Files';
+      }
+    }
+
+    if (visibleCountPill) {
+      if (totalCount === 0) {
+        visibleCountPill.textContent = '0 files';
+      } else if (visibleCount === totalCount && !searchQuery && !activeCategory && activeNav === 'all') {
+        visibleCountPill.textContent = `${totalCount} ${totalCount === 1 ? 'file' : 'files'}`;
+      } else {
+        visibleCountPill.textContent = `${visibleCount} of ${totalCount}`;
+      }
+    }
+
+    if (activeFilterChip && activeFilterLabel) {
+      if (activeCategory) {
+        activeFilterLabel.textContent = `Category: ${categoryNames[activeCategory]}`;
+        activeFilterChip.classList.add('visible');
+      } else if (activeNav === 'recent') {
+        activeFilterLabel.textContent = 'Recent uploads';
+        activeFilterChip.classList.add('visible');
+      } else {
+        activeFilterChip.classList.remove('visible');
+      }
+    }
+
+    if (emptyFilter && totalCount > 0) {
+      const noneVisible = visibleCount === 0;
+      emptyFilter.classList.toggle('visible', noneVisible);
+      if (tableWrap) tableWrap.style.visibility = noneVisible ? 'hidden' : 'visible';
+      if (tableWrap && noneVisible) tableWrap.style.display = 'none';
+      else if (tableWrap) tableWrap.style.display = '';
+      if (gridView && noneVisible) gridView.style.display = 'none';
+      else if (gridView) gridView.style.display = '';
+    }
+  }
+
+  navButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      activeNav = btn.dataset.nav || 'all';
+      if (activeNav === 'all') activeCategory = '';
+      navButtons.forEach((b) => b.classList.toggle('active', b === btn));
+      categoryCards.forEach((c) => c.classList.remove('is-selected'));
+      applyFilters();
+      toggleSidebar(false);
+    });
+  });
+
+  categoryCards.forEach((card) => {
+    card.addEventListener('click', () => {
+      const cat = card.dataset.categoryFilter || '';
+      activeCategory = activeCategory === cat ? '' : cat;
+      categoryCards.forEach((c) => c.classList.toggle('is-selected', c.dataset.categoryFilter === activeCategory));
+      applyFilters();
+    });
+  });
+
+  if (activeFilterChip) {
+    activeFilterChip.addEventListener('click', () => {
+      activeCategory = '';
+      activeNav = 'all';
+      navButtons.forEach((b) => b.classList.toggle('active', b.dataset.nav === 'all'));
+      categoryCards.forEach((c) => c.classList.remove('is-selected'));
+      applyFilters();
+    });
+  }
+
+  if (searchInput) {
+    searchInput.addEventListener('input', () => {
+      searchQuery = searchInput.value.trim().toLowerCase();
+      if (searchClear) searchClear.classList.toggle('visible', searchQuery.length > 0);
+      applyFilters();
+    });
+  }
+
+  if (searchClear) {
+    searchClear.addEventListener('click', () => {
+      searchInput.value = '';
+      searchQuery = '';
+      searchClear.classList.remove('visible');
+      applyFilters();
+      searchInput.focus();
+    });
+  }
+
+  if (resetFiltersBtn) {
+    resetFiltersBtn.addEventListener('click', () => {
+      activeCategory = '';
+      activeNav = 'all';
+      searchQuery = '';
+      if (searchInput) searchInput.value = '';
+      if (searchClear) searchClear.classList.remove('visible');
+      navButtons.forEach((b) => b.classList.toggle('active', b.dataset.nav === 'all'));
+      categoryCards.forEach((c) => c.classList.remove('is-selected'));
+      applyFilters();
+    });
+  }
+
+  // View Switcher (Table / Grid)
+  function setViewMode(mode) {
+    if (!tableWrap || !gridView || !tableViewBtn || !gridViewBtn) return;
+    const isGrid = mode === 'grid';
+    tableWrap.classList.toggle('hidden', isGrid);
+    gridView.classList.toggle('active', isGrid);
+    tableViewBtn.classList.toggle('active', !isGrid);
+    gridViewBtn.classList.toggle('active', isGrid);
+    tableViewBtn.setAttribute('aria-pressed', String(!isGrid));
+    gridViewBtn.setAttribute('aria-pressed', String(isGrid));
+    try {
+      localStorage.setItem('cv_view_mode', mode);
+    } catch (_) {}
+  }
+
+  if (tableViewBtn && gridViewBtn) {
+    tableViewBtn.addEventListener('click', () => setViewMode('table'));
+    gridViewBtn.addEventListener('click', () => setViewMode('grid'));
+    try {
+      const savedView = localStorage.getItem('cv_view_mode');
+      if (savedView === 'grid') setViewMode('grid');
+    } catch (_) {}
+  }
+
+  // Upload Logic (XHR with real progress bar + modal + drag & drop)
+  const fileInput = document.getElementById('file-input');
+  const uploadModal = document.getElementById('upload-modal');
+  const modalDropArea = document.getElementById('modal-drop-area');
+  const dropzone = document.getElementById('upload-dropzone');
+  const dragOverlay = document.getElementById('drag-overlay');
+  const progressWrap = document.getElementById('upload-progress-wrap');
+  const progressLabel = document.getElementById('upload-progress-label');
+  const progressPct = document.getElementById('upload-progress-pct');
+  const progressBar = document.getElementById('upload-bar');
+
+  function openUploadModal() {
+    if (uploadModal) uploadModal.classList.add('open');
+  }
+
+  function closeUploadModal() {
+    if (uploadModal) uploadModal.classList.remove('open');
+  }
+
+  const triggerOpenButtons = [
+    document.getElementById('header-upload-btn'),
+    document.getElementById('sidebar-upload-btn')
+  ];
+  triggerOpenButtons.forEach((btn) => {
+    if (btn) btn.addEventListener('click', () => {
+      toggleSidebar(false);
+      openUploadModal();
+    });
+  });
+
+  const directBrowseButtons = [
+    document.getElementById('browse-file-btn'),
+    document.getElementById('empty-upload-btn'),
+    document.getElementById('upload-modal-browse')
+  ];
+  directBrowseButtons.forEach((btn) => {
+    if (btn && fileInput) {
+      btn.addEventListener('click', () => fileInput.click());
+    }
+  });
+
+  if (modalDropArea && fileInput) {
+    modalDropArea.addEventListener('click', () => fileInput.click());
+    modalDropArea.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        fileInput.click();
+      }
+    });
+  }
+
+  const modalCloseBtn = document.getElementById('upload-modal-close');
+  const modalCancelBtn = document.getElementById('upload-modal-cancel');
+  if (modalCloseBtn) modalCloseBtn.addEventListener('click', closeUploadModal);
+  if (modalCancelBtn) modalCancelBtn.addEventListener('click', closeUploadModal);
+  if (uploadModal) {
+    uploadModal.addEventListener('click', (e) => {
+      if (e.target === uploadModal) closeUploadModal();
+    });
+  }
+
+  let uploading = false;
+
+  function uploadFile(file) {
+    if (!file || uploading) return;
+    if (file.size > MAX_BYTES) {
+      showToast(`File exceeds the ${MAX_MB} MB upload limit.`, 'error');
+      return;
+    }
+
+    uploading = true;
+    closeUploadModal();
+    if (progressWrap) progressWrap.classList.add('active');
+    if (progressLabel) progressLabel.textContent = `Uploading ${file.name}`;
+    if (progressPct) progressPct.textContent = '0%';
+    if (progressBar) progressBar.style.width = '0%';
+
+    const formData = new FormData();
+    formData.append('file', file);
+
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', UPLOAD_URL, true);
+
+    xhr.upload.addEventListener('progress', (e) => {
+      if (e.lengthComputable && progressBar && progressPct) {
+        const pct = Math.min(100, Math.round((e.loaded / e.total) * 100));
+        progressBar.style.width = `${pct}%`;
+        progressPct.textContent = `${pct}%`;
+      }
+    });
+
+    xhr.addEventListener('load', () => {
+      uploading = false;
+      if (xhr.status >= 200 && xhr.status < 400) {
+        let message = 'File uploaded successfully.';
+        let type = 'success';
+        try {
+          const doc = new DOMParser().parseFromString(xhr.responseText, 'text/html');
+          const flash = doc.querySelector('.flash');
+          if (flash) {
+            message = flash.textContent.trim() || message;
+            type = flash.classList.contains('error') ? 'error' : 'success';
+          }
+          sessionStorage.setItem('cv_toast', JSON.stringify({ message, type }));
+        } catch (_) {}
+        window.location.href = DASHBOARD_URL;
+      } else {
+        if (progressWrap) progressWrap.classList.remove('active');
+        showToast(`Upload failed (${xhr.status}). Maximum size is ${MAX_MB} MB.`, 'error');
+      }
+    });
+
+    xhr.addEventListener('error', () => {
+      uploading = false;
+      if (progressWrap) progressWrap.classList.remove('active');
+      showToast('Network error during upload.', 'error');
+    });
+
+    xhr.send(formData);
+  }
+
+  if (fileInput) {
+    fileInput.addEventListener('change', () => {
+      if (fileInput.files && fileInput.files[0]) {
+        uploadFile(fileInput.files[0]);
+        fileInput.value = '';
+      }
+    });
+  }
+
+  // Drag & Drop handlers (window + dropzone + modal)
+  let dragCounter = 0;
+
+  window.addEventListener('dragenter', (e) => {
+    if (!CAN_WRITE) return;
+    if (!e.dataTransfer || !Array.from(e.dataTransfer.types || []).includes('Files')) return;
+    e.preventDefault();
+    dragCounter += 1;
+    if (dragOverlay) dragOverlay.classList.add('active');
+  });
+
+  window.addEventListener('dragover', (e) => {
+    if (!CAN_WRITE) return;
+    if (!e.dataTransfer || !Array.from(e.dataTransfer.types || []).includes('Files')) return;
+    e.preventDefault();
+  });
+
+  window.addEventListener('dragleave', (e) => {
+    if (!CAN_WRITE) return;
+    if (!e.dataTransfer || !Array.from(e.dataTransfer.types || []).includes('Files')) return;
+    dragCounter = Math.max(0, dragCounter - 1);
+    if (dragCounter === 0 && dragOverlay) dragOverlay.classList.remove('active');
+  });
+
+  window.addEventListener('drop', (e) => {
+    if (!CAN_WRITE) return;
+    if (!e.dataTransfer || !e.dataTransfer.files || e.dataTransfer.files.length === 0) return;
+    e.preventDefault();
+    dragCounter = 0;
+    if (dragOverlay) dragOverlay.classList.remove('active');
+    if (dropzone) dropzone.classList.remove('drag-over');
+    if (modalDropArea) modalDropArea.classList.remove('drag-over');
+    uploadFile(e.dataTransfer.files[0]);
+  });
+
+  [dropzone, modalDropArea].forEach((zone) => {
+    if (!zone) return;
+    zone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      zone.classList.add('drag-over');
+    });
+    zone.addEventListener('dragleave', () => {
+      zone.classList.remove('drag-over');
+    });
+  });
+
+  // Delete Confirmation Modal
+  const deleteModal = document.getElementById('delete-modal');
+  const deleteFilenameEl = document.getElementById('delete-filename');
+  const deleteConfirmBtn = document.getElementById('delete-modal-confirm');
+  const deleteCancelBtn = document.getElementById('delete-modal-cancel');
+  const deleteCloseBtn = document.getElementById('delete-modal-close');
+  let pendingDeleteForm = null;
+
+  document.querySelectorAll('.delete-file-form').forEach((form) => {
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      pendingDeleteForm = form;
+      if (deleteFilenameEl) deleteFilenameEl.textContent = form.dataset.filename || 'this file';
+      if (deleteModal) deleteModal.classList.add('open');
+    });
+  });
+
+  function closeDeleteModal() {
+    pendingDeleteForm = null;
+    if (deleteModal) deleteModal.classList.remove('open');
+  }
+
+  if (deleteCancelBtn) deleteCancelBtn.addEventListener('click', closeDeleteModal);
+  if (deleteCloseBtn) deleteCloseBtn.addEventListener('click', closeDeleteModal);
+  if (deleteModal) {
+    deleteModal.addEventListener('click', (e) => {
+      if (e.target === deleteModal) closeDeleteModal();
+    });
+  }
+  if (deleteConfirmBtn) {
+    deleteConfirmBtn.addEventListener('click', () => {
+      if (pendingDeleteForm) {
+        const formToSubmit = pendingDeleteForm;
+        pendingDeleteForm = null;
+        formToSubmit.submit();
+      }
+    });
+  }
+
+  // File Preview Modal
+  const IMAGE_EXTS = new Set(['png', 'jpg', 'jpeg', 'webp', 'gif']);
+  const PDF_EXTS = new Set(['pdf']);
+  const TEXT_EXTS = new Set(['txt', 'md', 'csv', 'json', 'log', 'py', 'c', 'cpp', 'sh']);
+
+  const previewModal = document.getElementById('preview-modal');
+  const previewTitle = document.getElementById('preview-modal-title');
+  const previewExtBadge = document.getElementById('preview-ext-badge');
+  const previewFileSize = document.getElementById('preview-file-size');
+  const previewDownloadBtn = document.getElementById('preview-download-btn');
+  const previewCloseBtn = document.getElementById('preview-modal-close');
+  const previewBody = document.getElementById('preview-modal-body');
+  let previewAbortController = null;
+
+  function renderPreviewState(title, message, downloadUrl, showSpinner = false) {
+    if (!previewBody) return;
+    previewBody.innerHTML = '';
+    const box = document.createElement('div');
+    box.className = 'preview-state-box';
+
+    if (showSpinner) {
+      const spinner = document.createElement('div');
+      spinner.className = 'preview-spinner';
+      spinner.setAttribute('aria-hidden', 'true');
+      box.appendChild(spinner);
+    }
+
+    const h4 = document.createElement('h4');
+    h4.textContent = title;
+    box.appendChild(h4);
+
+    if (message) {
+      const p = document.createElement('p');
+      p.textContent = message;
+      box.appendChild(p);
+    }
+
+    if (downloadUrl) {
+      const link = document.createElement('a');
+      link.className = 'pill-btn pill-dark';
+      link.href = downloadUrl;
+      link.textContent = 'Download file';
+      box.appendChild(link);
+    }
+
+    previewBody.appendChild(box);
+  }
+
+  function closePreviewModal() {
+    if (previewAbortController) {
+      previewAbortController.abort();
+      previewAbortController = null;
+    }
+    if (previewModal) previewModal.classList.remove('open');
+    if (previewBody) previewBody.innerHTML = '';
+  }
+
+  async function openPreviewModal(btn) {
+    if (!previewModal || !previewBody) return;
+    if (previewAbortController) previewAbortController.abort();
+    previewAbortController = new AbortController();
+    const signal = previewAbortController.signal;
+
+    const previewUrl = btn.dataset.previewUrl || '';
+    const downloadUrl = btn.dataset.downloadUrl || '#';
+    const filename = btn.dataset.filename || 'File';
+    const extBadge = btn.dataset.ext || 'FILE';
+    const rawExt = (btn.dataset.rawExt || '').toLowerCase();
+    const sizeText = btn.dataset.size || '';
+
+    if (previewTitle) previewTitle.textContent = filename;
+    if (previewExtBadge) previewExtBadge.textContent = extBadge;
+    if (previewFileSize) previewFileSize.textContent = sizeText;
+    if (previewDownloadBtn) previewDownloadBtn.href = downloadUrl;
+
+    previewModal.classList.add('open');
+
+    if (IMAGE_EXTS.has(rawExt)) {
+      renderPreviewState('Loading preview...', 'Fetching image from your vault.', null, true);
+      const img = document.createElement('img');
+      img.className = 'preview-image';
+      img.alt = filename;
+      img.addEventListener('load', () => {
+        if (signal.aborted) return;
+        previewBody.innerHTML = '';
+        previewBody.appendChild(img);
+      });
+      img.addEventListener('error', () => {
+        if (signal.aborted) return;
+        renderPreviewState(
+          'Unable to load image',
+          'The file may be missing on disk or unavailable.',
+          downloadUrl
+        );
+      });
+      img.src = previewUrl;
+      return;
+    }
+
+    if (PDF_EXTS.has(rawExt)) {
+      renderPreviewState('Loading PDF...', 'Checking document availability.', null, true);
+      try {
+        const res = await fetch(previewUrl, { method: 'HEAD', signal });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        if (signal.aborted) return;
+        const iframe = document.createElement('iframe');
+        iframe.className = 'preview-pdf';
+        iframe.title = `Preview of ${filename}`;
+        iframe.src = previewUrl;
+        previewBody.innerHTML = '';
+        previewBody.appendChild(iframe);
+      } catch (err) {
+        if (signal.aborted || (err && err.name === 'AbortError')) return;
+        renderPreviewState(
+          'Unable to load PDF',
+          'The PDF could not be retrieved from storage.',
+          downloadUrl
+        );
+      }
+      return;
+    }
+
+    if (TEXT_EXTS.has(rawExt)) {
+      renderPreviewState('Loading text...', 'Reading file contents safely.', null, true);
+      try {
+        const res = await fetch(previewUrl, { signal });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const text = await res.text();
+        if (signal.aborted) return;
+        const wrap = document.createElement('div');
+        wrap.className = 'preview-code-wrap';
+        const pre = document.createElement('pre');
+        pre.className = 'preview-code';
+        const code = document.createElement('code');
+        code.textContent = text;
+        pre.appendChild(code);
+        wrap.appendChild(pre);
+        previewBody.innerHTML = '';
+        previewBody.appendChild(wrap);
+      } catch (err) {
+        if (signal.aborted || (err && err.name === 'AbortError')) return;
+        renderPreviewState(
+          'Unable to load preview',
+          'The file may be missing on disk or unreadable.',
+          downloadUrl
+        );
+      }
+      return;
+    }
+
+    renderPreviewState(
+      'Preview not available for this format',
+      `Direct in-browser preview is not supported for .${rawExt || 'this'} files.`,
+      downloadUrl
+    );
+  }
+
+  document.querySelectorAll('.preview-btn').forEach((btn) => {
+    btn.addEventListener('click', () => openPreviewModal(btn));
+  });
+
+  if (previewCloseBtn) previewCloseBtn.addEventListener('click', closePreviewModal);
+  if (previewModal) {
+    previewModal.addEventListener('click', (e) => {
+      if (e.target === previewModal) closePreviewModal();
+    });
+  }
+
+  // Shared Vaults, Share Modal & Invite Requests
+  const requestsView = document.getElementById('requests-view');
+  const filesWorkspace = document.getElementById('files-workspace');
+  const dashPageTitle = document.getElementById('dash-page-title');
+  const sidebarRequestsBtn = document.getElementById('sidebar-requests-btn');
+  const headerRequestsBtn = document.getElementById('header-requests-btn');
+  const requestsBackBtn = document.getElementById('requests-back-btn');
+  const sidebarRequestsBadge = document.getElementById('sidebar-requests-badge');
+  const headerRequestsBadge = document.getElementById('header-requests-badge');
+  const requestsViewCount = document.getElementById('requests-view-count');
+  const requestsList = document.getElementById('requests-list');
+  const requestsEmptyState = document.getElementById('requests-empty-state');
+
+  function updateRequestBadges(count) {
+    pendingRequestsCount = Math.max(0, count);
+    [sidebarRequestsBadge, headerRequestsBadge].forEach((badge) => {
+      if (!badge) return;
+      badge.textContent = String(pendingRequestsCount);
+      badge.classList.toggle('is-zero', pendingRequestsCount === 0);
+    });
+    if (requestsViewCount) {
+      requestsViewCount.textContent = `${pendingRequestsCount} pending`;
+    }
+    if (requestsEmptyState && requestsList) {
+      const hasCards = requestsList.querySelectorAll('.request-card').length > 0;
+      requestsEmptyState.style.display = hasCards ? 'none' : '';
+    }
+  }
+
+  function showRequestsPanel(show) {
+    if (!requestsView || !filesWorkspace) return;
+    requestsView.classList.toggle('active', show);
+    filesWorkspace.classList.toggle('hidden', show);
+    if (dashPageTitle) {
+      dashPageTitle.textContent = show ? 'Invite Requests' : ACTIVE_VAULT_NAME;
+    }
+    if (sidebarRequestsBtn) {
+      sidebarRequestsBtn.classList.toggle('active', show);
+    }
+    if (show) {
+      navButtons.forEach((b) => {
+        if (b !== sidebarRequestsBtn) b.classList.remove('active');
+      });
+    }
+    toggleSidebar(false);
+  }
+
+  if (sidebarRequestsBtn) {
+    sidebarRequestsBtn.addEventListener('click', () => showRequestsPanel(true));
+  }
+  if (headerRequestsBtn) {
+    headerRequestsBtn.addEventListener('click', () => {
+      const isShowing = requestsView && requestsView.classList.contains('active');
+      showRequestsPanel(!isShowing);
+    });
+  }
+  if (requestsBackBtn) {
+    requestsBackBtn.addEventListener('click', () => {
+      showRequestsPanel(false);
+      const allBtn = document.querySelector('.sidebar-link[data-nav="all"]');
+      if (allBtn) allBtn.classList.add('active');
+    });
+  }
+
+  navButtons.forEach((btn) => {
+    if (btn.dataset.nav === 'requests') return;
+    btn.addEventListener('click', () => showRequestsPanel(false));
+  });
+
+  // Accept / Decline Invite Handlers
+  document.querySelectorAll('.invite-accept-form').forEach((form) => {
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const submitBtn = form.querySelector('button[type="submit"]');
+      if (submitBtn) submitBtn.disabled = true;
+      try {
+        const res = await fetch(form.action, {
+          method: 'POST',
+          headers: { 'Accept': 'application/json' }
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          showToast(data.error || 'Could not accept invite.', 'error');
+          if (submitBtn) submitBtn.disabled = false;
+          return;
+        }
+        try {
+          sessionStorage.setItem('cv_toast', JSON.stringify({
+            message: data.message || 'Invite accepted.',
+            type: 'success'
+          }));
+        } catch (_) {}
+        window.location.href = `{{ url_for('dashboard') }}?vault=${data.vault_id}`;
+      } catch (_) {
+        showToast('Network error accepting invite.', 'error');
+        if (submitBtn) submitBtn.disabled = false;
+      }
+    });
+  });
+
+  document.querySelectorAll('.invite-decline-form').forEach((form) => {
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const submitBtn = form.querySelector('button[type="submit"]');
+      if (submitBtn) submitBtn.disabled = true;
+      try {
+        const res = await fetch(form.action, {
+          method: 'POST',
+          headers: { 'Accept': 'application/json' }
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          showToast(data.error || 'Could not decline invite.', 'error');
+          if (submitBtn) submitBtn.disabled = false;
+          return;
+        }
+        const card = form.closest('.request-card');
+        if (card) card.remove();
+        updateRequestBadges(pendingRequestsCount - 1);
+        showToast(data.message || 'Invite request declined.', 'success');
+      } catch (_) {
+        showToast('Network error declining invite.', 'error');
+        if (submitBtn) submitBtn.disabled = false;
+      }
+    });
+  });
+
+  // Create Shared Vault Modal
+  const createVaultModal = document.getElementById('create-vault-modal');
+  const newVaultBtn = document.getElementById('new-vault-btn');
+  const createVaultClose = document.getElementById('create-vault-close');
+  const createVaultCancel = document.getElementById('create-vault-cancel');
+  const newVaultNameInput = document.getElementById('new-vault-name');
+
+  function closeCreateVaultModal() {
+    if (createVaultModal) createVaultModal.classList.remove('open');
+  }
+  if (newVaultBtn && createVaultModal) {
+    newVaultBtn.addEventListener('click', () => {
+      toggleSidebar(false);
+      createVaultModal.classList.add('open');
+      if (newVaultNameInput) setTimeout(() => newVaultNameInput.focus(), 40);
+    });
+  }
+  if (createVaultClose) createVaultClose.addEventListener('click', closeCreateVaultModal);
+  if (createVaultCancel) createVaultCancel.addEventListener('click', closeCreateVaultModal);
+  if (createVaultModal) {
+    createVaultModal.addEventListener('click', (e) => {
+      if (e.target === createVaultModal) closeCreateVaultModal();
+    });
+  }
+
+  // Share Modal (Username Invite Request)
+  const shareModal = document.getElementById('share-modal');
+  const openShareModalBtn = document.getElementById('open-share-modal-btn');
+  const shareModalClose = document.getElementById('share-modal-close');
+  const shareInviteForm = document.getElementById('share-invite-form');
+  const inviteUsernameInput = document.getElementById('invite-username-input');
+  const inviteRoleSelect = document.getElementById('invite-role-select');
+  const shareModalAlert = document.getElementById('share-modal-alert');
+  const sentRequestsList = document.getElementById('sent-requests-list');
+  const sendInviteBtn = document.getElementById('send-invite-btn');
+
+  function showShareAlert(message, type = 'error') {
+    if (!shareModalAlert) return;
+    shareModalAlert.textContent = message;
+    shareModalAlert.className = `inline-alert visible ${type}`;
+  }
+
+  function clearShareAlert() {
+    if (!shareModalAlert) return;
+    shareModalAlert.className = 'inline-alert';
+    shareModalAlert.textContent = '';
+  }
+
+  function closeShareModal() {
+    if (shareModal) shareModal.classList.remove('open');
+  }
+
+  if (openShareModalBtn && shareModal) {
+    openShareModalBtn.addEventListener('click', () => {
+      clearShareAlert();
+      shareModal.classList.add('open');
+      if (inviteUsernameInput) setTimeout(() => inviteUsernameInput.focus(), 40);
+    });
+  }
+  if (shareModalClose) shareModalClose.addEventListener('click', closeShareModal);
+  if (shareModal) {
+    shareModal.addEventListener('click', (e) => {
+      if (e.target === shareModal) closeShareModal();
+    });
+  }
+
+  if (shareInviteForm) {
+    shareInviteForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      clearShareAlert();
+      const username = (inviteUsernameInput ? inviteUsernameInput.value : '').trim();
+      const role = inviteRoleSelect ? inviteRoleSelect.value : 'editor';
+      if (!username) {
+        showShareAlert('Enter a username to invite.', 'error');
+        return;
+      }
+      if (sendInviteBtn) sendInviteBtn.disabled = true;
+
+      try {
+        const res = await fetch(shareInviteForm.action, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json'
+          },
+          body: JSON.stringify({ username, role })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          const errMsg = data.error || 'Could not send invite request.';
+          showShareAlert(errMsg, 'error');
+          showToast(errMsg, 'error');
+          return;
+        }
+
+        if (inviteUsernameInput) inviteUsernameInput.value = '';
+        const okMsg = data.message || 'Invite request sent.';
+        showShareAlert(okMsg, 'success');
+        showToast(okMsg, 'success');
+
+        if (sentRequestsList && data.invite) {
+          const emptyRow = document.getElementById('sent-requests-empty');
+          if (emptyRow) emptyRow.remove();
+          const row = document.createElement('div');
+          row.className = 'sent-request-row';
+
+          const userDiv = document.createElement('div');
+          userDiv.className = 'sent-request-user';
+          const nameSpan = document.createElement('span');
+          nameSpan.textContent = `@${data.invite.recipient_username}`;
+          const roleSpan = document.createElement('span');
+          roleSpan.className = 'role-chip';
+          roleSpan.textContent = data.invite.role;
+          userDiv.appendChild(nameSpan);
+          userDiv.appendChild(roleSpan);
+
+          const statusSpan = document.createElement('span');
+          statusSpan.className = `status-pill ${data.invite.status}`;
+          statusSpan.textContent = data.invite.status;
+
+          row.appendChild(userDiv);
+          row.appendChild(statusSpan);
+          sentRequestsList.prepend(row);
+        }
+      } catch (_) {
+        showShareAlert('Network error sending request.', 'error');
+      } finally {
+        if (sendInviteBtn) sendInviteBtn.disabled = false;
+      }
+    });
+  }
+
+  // Close modals on Escape
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      closePreviewModal();
+      closeUploadModal();
+      closeDeleteModal();
+      closeCreateVaultModal();
+      closeShareModal();
+      toggleSidebar(false);
+    }
+  });
+})();
+</script>
+{% endblock %}

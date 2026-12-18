@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% block title %}CloudVault — Personal Linux Cloud Vault{% endblock %}
+
+{% block top_nav_links %}
+<a class="nav-link" href="#overview">Overview</a>
+<a class="nav-link" href="#vault-preview">Architecture</a>
+{% endblock %}
+
+{% block content %}
+<section class="landing-hero" id="overview">
+  <div class="hero-copy-col">
+    <div class="kicker-pill">
+      <span class="kicker-dot" aria-hidden="true"></span>
+      <span>Self-Hosted Linux Storage</span>
+    </div>
+
+    <h1 class="landing-title">
+      Your personal <span class="hero-highlight">cloud</span> vault, built on Linux.
+    </h1>
+
+    <p class="landing-subtitle">
+      Store, search, and manage your private files directly on your own Linux server with isolated user storage.
+    </p>
+
+    <div class="hero-cta-row">
+      <a class="pill-btn pill-dark pill-lg" href="{{ url_for('signup') }}">
+        <span>Create your vault</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M5 12h14"/>
+          <path d="m12 5 7 7-7 7"/>
+        </svg>
+      </a>
+      <a class="pill-btn pill-ghost pill-lg" href="{{ url_for('login') }}">Log in</a>
+    </div>
+
+    <div class="hero-specs">
+      <div>
+        <span class="spec-label">Storage Engine</span>
+        <span class="spec-value">Local FS + SQLite</span>
+      </div>
+      <div>
+        <span class="spec-label">File Quota</span>
+        <span class="spec-value tabular">100 MB / file</span>
+      </div>
+      <div>
+        <span class="spec-label">Access Model</span>
+        <span class="spec-value">Per-User Isolation</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="hero-visual" id="vault-preview" aria-label="CloudVault storage interface preview">
+    <div class="preview-storage-card">
+      <div>
+        <div class="preview-card-eyebrow">Linux Vault Quota</div>
+        <div class="preview-card-metric tabular">64.2 <span>/ 100 MB</span></div>
+        <p class="preview-card-sub tabular">24 files stored in isolated user space</p>
+      </div>
+      <div class="ring-wrap" aria-hidden="true">
+        <svg class="ring-svg" viewBox="0 0 120 120">
+          <circle class="ring-track" cx="60" cy="60" r="46"></circle>
+          <circle class="ring-fill" cx="60" cy="60" r="46" stroke-dasharray="289.03" stroke-dashoffset="104.05"></circle>
+          <circle class="ring-segments" cx="60" cy="60" r="46"></circle>
+        </svg>
+        <div class="ring-center">
+          <span class="ring-pct tabular">64%</span>
+          <span class="ring-caption">Used</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="preview-tile-grid">
+      <div class="preview-tile is-solar">
+        <div class="tile-badge" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+            <polyline points="14 2 14 8 20 8"/>
+          </svg>
+        </div>
+        <div>
+          <strong>Documents</strong>
+          <small class="tabular">PDF, MD, TXT</small>
+        </div>
+      </div>
+
+      <div class="preview-tile">
+        <div class="tile-badge" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="18" height="18" rx="2"/>
+            <circle cx="8.5" cy="8.5" r="1.5"/>
+            <polyline points="21 15 16 10 5 21"/>
+          </svg>
+        </div>
+        <div>
+          <strong>Images</strong>
+          <small class="tabular">PNG, JPG, SVG</small>
+        </div>
+      </div>
+
+      <div class="preview-tile">
+        <div class="tile-badge" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+          </svg>
+        </div>
+        <div>
+          <strong>Archives</strong>
+          <small class="tabular">ZIP, TAR, MEDIA</small>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}
